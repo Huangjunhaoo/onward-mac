@@ -1,8 +1,10 @@
-# Onward Glitch + Freeze for macOS
+# Onward for macOS
 
 Onward 是一款受 Chase Bliss Onward 启发的独立 macOS 音频效果器。Glitch 把拨弦重新切成节奏重复，Freeze 把抓到的声音延展为 Pad。两边可以单独开，也可以同时演奏。
 
-[下载 0.2.49 · Standalone 和 Audio Unit](https://github.com/Huangjunhaoo/onward-mac/releases/tag/v0.2.49)
+[下载 0.2.53 · Standalone 和 Audio Unit](https://github.com/Huangjunhaoo/onward-mac/releases/tag/v0.2.53)
+
+[中文说明书（PDF）](https://github.com/Huangjunhaoo/onward-mac/releases/download/v0.2.53/Onward-0.2.53-Manual-zh-CN.pdf) 包含安装教程、完整 CC 表、PC 槽位和 Ableton Live 的 MIDI 映射步骤。
 
 ## 安装与演奏
 
@@ -10,10 +12,14 @@ Onward 是一款受 Chase Bliss Onward 启发的独立 macOS 音频效果器。G
 
 | 下载 | 安装 | 开始演奏 |
 | --- | --- | --- |
-| Standalone | 解压，将 `Onward Glitch Blend 0.2.49.app` 拖入「应用程序」 | 打开后在 Options 选择声卡、输入和输出，并允许麦克风访问。点击 Glitch 或 Freeze 开启对应引擎。 |
-| AU | 解压，将 `Onward Glitch + Freeze.component` 放入 `~/Library/Audio/Plug-Ins/Components/` | 重新打开宿主或重新扫描 Audio Units，在音轨上加载 Chicken Chukka 的 Onward Glitch + Freeze。 |
+| Standalone | 解压，将 `Onward.app` 拖入「应用程序」 | 打开后在 Options 选择声卡、输入和输出，并允许麦克风访问。点击 Glitch 或 Freeze 开启对应引擎。 |
+| AU | 解压，将 `Onward.component` 放入 `~/Library/Audio/Plug-Ins/Components/` | 重新打开宿主或重新扫描 Audio Units，在音轨上加载 Chicken Chukka 的 Onward。 |
 
 MISO 关闭时处理立体声。只接一把吉他时，可以打开 MISO，右键点击开关选择输入 1 或 2。Presets 第二页从 008 开始是参考原机 Field Guide 面板示例制作的预设，共 11 个，最后一个在 018。把鼠标停在 Sensitivity 等控件上可查看说明。
+
+升级 0.2.49 时，请先退出宿主，将旧的 `Onward Glitch + Freeze.component` 移出 Components 文件夹，再安装 `Onward.component`。两版沿用同一个 AU 标识。用户预设继续使用原来的目录。
+
+PC 0–127 对应预设槽 000–127。通过原始 MIDI 控制时，CC 105 控制 Glitch HOLD，CC 106 控制 Freeze HOLD，发送 127 锁住、0 释放。使用 Live 的 Configure 和 MIDI Map 时，两个 HOLD 也可以分别绑定到自己选择的 CC。
 
 ![预设与双引擎面板](docs/presets.png)
 
