@@ -1,9 +1,16 @@
 #pragma once
 
+static void setPanelHold(juce::AudioParameterBool& parameter,bool held){
+    if(parameter.get()==held)return;
+    parameter.beginChangeGesture();
+    parameter=held;
+    parameter.endChangeGesture();
+}
+
 class PedalSwitch final : public juce::TextButton, private juce::Timer {
     OnwardProcessor& owner;
     juce::RangedAudioParameter& power;
-    std::atomic<bool>& locked;
+    juce::AudioParameterBool& locked;
     std::atomic<bool>& retrigger;
     juce::ParameterAttachment attachment;
     bool longPress=false, momentary=false;
@@ -12,22 +19,21 @@ class PedalSwitch final : public juce::TextButton, private juce::Timer {
         if(!isDown() || !getToggleState())return;
         longPress=true;
         momentary=owner.state.getRawParameterValue("latch")->load()<.5f;
-        locked.store(momentary || !locked.load());
+        setPanelHold(locked,momentary || !locked.get());
     }
     void clicked() override {
         if(longPress)return;
         if(owner.manual->load()>.5f && getToggleState()){
             retrigger.store(true);return;
         }
-        if(getToggleState())locked=false;
+        if(getToggleState())setPanelHold(locked,false);
         attachment.setValueAsCompleteGesture(getToggleState()?0.f:1.f);
         if(owner.manual->load()>.5f && getToggleState())retrigger=true;
     }
 public:
-    PedalSwitch(OnwardProcessor& p,const char* id,const char* label,std::atomic<bool>& hold,std::atomic<bool>& grab)
+    PedalSwitch(OnwardProcessor& p,const char* id,const char* label,juce::AudioParameterBool& hold,std::atomic<bool>& grab)
         : TextButton(label),owner(p),power(*p.state.getParameter(id)),locked(hold),retrigger(grab),
-          attachment(power,[this](float value){setToggleState(value>.5f,juce::dontSendNotification);
-              if(value<.5f)locked=false;},nullptr) {
+          attachment(power,[this](float value){setToggleState(value>.5f,juce::dontSendNotification);},nullptr) {
         setComponentID(id);setTooltip("Tap to engage or bypass. Hold to lock the current sample.");
         attachment.sendInitialUpdate();
     }
@@ -35,19 +41,19 @@ public:
         longPress=false;momentary=false;
         TextButton::mouseDown(e);
         if(owner.manual->load()>.5f && e.getNumberOfClicks()==2 && getToggleState()){
-            longPress=true;locked=false;retrigger=false;attachment.setValueAsCompleteGesture(0.f);
+            longPress=true;setPanelHold(locked,false);retrigger=false;attachment.setValueAsCompleteGesture(0.f);
         }else if(getToggleState())startTimer(300);
     }
     void mouseUp(const juce::MouseEvent& e) override {
         stopTimer();
-        if(momentary)locked=false;
+        if(momentary)setPanelHold(locked,false);
         TextButton::mouseUp(e);longPress=momentary=false;
     }
-    ~PedalSwitch() override {stopTimer();if(momentary)locked=false;}
+    ~PedalSwitch() override {stopTimer();if(momentary)setPanelHold(locked,false);}
 };
 
 class SampleHoldButton final : public juce::TextButton {
-    std::atomic<bool>& held;
+    juce::AudioParameterBool& held;
     const std::atomic<float>& power;
     const std::atomic<float>& latch;
     bool pressed=false, momentary=false;
@@ -57,16 +63,16 @@ class SampleHoldButton final : public juce::TextButton {
         pressed=down;
         if(down && power.load()>.5f){
             momentary=latch.load()<.5f;
-            held.store(momentary || !held.load());
+            setPanelHold(held,momentary || !held.get());
         }else if(momentary){
-            held.store(false);
+            setPanelHold(held,false);
             momentary=false;
         }
-        setToggleState(held.load(),juce::dontSendNotification);
+        setToggleState(held.get(),juce::dontSendNotification);
     }
 public:
     SampleHoldButton(OnwardProcessor& p,const char* engine,const char* id,const char* label,
-                     std::atomic<bool>& lock)
+                     juce::AudioParameterBool& lock)
         : TextButton("HOLD"),held(lock),power(*p.state.getRawParameterValue(engine)),
           latch(*p.state.getRawParameterValue("latch")) {
         setComponentID(id);setTitle(juce::String(label)+" HOLD");
@@ -77,9 +83,9 @@ public:
     void refresh() {
         setEnabled(power.load()>.5f);
         setAlpha(isEnabled() ? 1.f : .45f);
-        setToggleState(isEnabled() && held.load(),juce::dontSendNotification);
+        setToggleState(isEnabled() && held.get(),juce::dontSendNotification);
     }
-    ~SampleHoldButton() override {if(momentary)held.store(false);}
+    ~SampleHoldButton() override {if(momentary)setPanelHold(held,false);}
 };
 
 class SectionButton final : public juce::TextButton {
@@ -122,7 +128,7 @@ public:
 };
 class Panel final : public juce::AudioProcessorEditor, private juce::Timer {
     static constexpr int width=1152, split=692, lower=314, setupTop=490, routingBottom=616;
-    static constexpr int chipsBottom=276, rampHeaderBottom=138, presetHeight=340;
+    static constexpr int chipsBottom=276, rampHeaderBottom=138;
     class Surface final : public juce::Component {
         void paint(juce::Graphics& g) override {
             g.fillAll(paper);
@@ -177,7 +183,9 @@ class Panel final : public juce::AudioProcessorEditor, private juce::Timer {
         const bool routingOpen=detailsSection.getToggleState(),rampOpen=rampSection.getToggleState();
         const int chipsHeight=chips ? (rampOpen ? chipsBottom : rampHeaderBottom) : 0;
         const int w=chips || presets ? width : split;
-        const int h=std::max(routingOpen ? routingBottom : lower,chipsHeight+(presets ? presetHeight : 0));
+        // A lone preset drawer fits beside the playing controls at their existing height.
+        const int stackedHeight=chipsHeight+(chips && presets ? PresetDrawer::preferredHeight : 0);
+        const int h=std::max(routingOpen ? routingBottom : lower,stackedHeight);
         modifiers.setVisible(chips);rampControls.setVisible(rampOpen);
         routing.setVisible(routingOpen);setup.setVisible(routingOpen);
         modifiers.setSize(width-split,chipsHeight);
@@ -276,7 +284,7 @@ public:
         presetsButton.setBounds(515,20,72,29);
         modifiers.addAndMakeVisible(rampSection);rampSection.setBounds(24,98,178,32);
 
-        label(performance,heading,"Onward",24,11,147,46,41);
+        label(performance,heading,JucePlugin_Name,24,11,147,46,41);
         label(performance,subtitle,"Glitch + Freeze",180,21,180,30,20,false);
         subtitle.setColour(juce::Label::textColourId,moss);
         performance.addAndMakeVisible(mute);mute.setComponentID("mute");mute.setBounds(598,20,69,29);
@@ -384,7 +392,7 @@ public:
         setResizable(true,false);
         if(const auto* display=juce::Desktop::getInstance().getDisplays().getPrimaryDisplay()){
             const auto area=display->userArea;
-            panelScale=std::min({1.,(area.getWidth()-32.)/width,(area.getHeight()-76.)/(chipsBottom+presetHeight)});
+            panelScale=std::min({1.,(area.getWidth()-32.)/width,(area.getHeight()-76.)/(chipsBottom+PresetDrawer::preferredHeight)});
         }
         layoutDrawers();
         if(!owner.auditionInputsApplied && owner.wrapperType==juce::AudioProcessor::wrapperType_Standalone){

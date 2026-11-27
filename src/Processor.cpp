@@ -95,8 +95,6 @@ class OnwardProcessor final:public juce::AudioProcessor, private juce::Timer {
     juce::SmoothedValue<float> padBalance;
     std::atomic<bool> panelTap{false};
     int64_t lastTap=-1;
-    juce::MemoryBlock livePanel;
-    juce::CriticalSection liveLock;
     // The audio thread only posts commands. Serialization and disk I/O are
     // serviced by the message-thread timer, in incoming MIDI order.
     struct ProgramCommand {int number=0;bool save=false;};
@@ -106,24 +104,8 @@ class OnwardProcessor final:public juce::AudioProcessor, private juce::Timer {
         auto slot=programQueue.write(1);
         if(slot.blockSize1)programCommands[size_t(slot.startIndex1)]={number,save};
     }
-    void snapshotLive(){
-        const juce::ScopedLock guard(liveLock);
-        livePanel.setSize(size_t(getParameters().size())*sizeof(float));
-        auto* dst=static_cast<float*>(livePanel.getData());
-        for(auto* p:getParameters())*dst++=p->getValue();
-    }
     void recallProgram(int n){
-        if(n==128){
-            if(session.info().pc<0)return;
-            const juce::ScopedLock guard(liveLock);
-            if(livePanel.getSize()==size_t(getParameters().size())*sizeof(float)){
-                auto* src=static_cast<const float*>(livePanel.getData());
-                for(auto* p:getParameters())p->setValueNotifyingHost(*src++);
-            }
-            remember(-1,{});return;
-        }
         if(auto xml=onward::readSlot(n)){
-            if(session.info().pc<0)snapshotLive();
             if(xml->getBoolAttribute("guideRecipe")){
                 for(auto* item:xml->getChildIterator()){
                     if(auto* param=state.getParameter(item->getStringAttribute("id")))
@@ -140,17 +122,17 @@ class OnwardProcessor final:public juce::AudioProcessor, private juce::Timer {
     int64_t frames=0;
     juce::ValueTree readParameters(const juce::XmlElement& xml) const {
         auto tree=juce::ValueTree::fromXml(xml);
+        tree.removeProperty("panelLiveValues",nullptr);
         auto removed=tree.getChildWithProperty("id","polarity");
         if(!removed.isValid())return tree;
         // The removed control sat immediately before rampSpeed in legacy positional snapshots.
         const size_t index=size_t(state.getParameter("rampSpeed")->getParameterIndex());
-        const size_t oldCount=size_t(getParameters().size())+1;
-        for(const char* key:{"hsReference","panelLiveValues"}){
-            juce::MemoryBlock snapshot;
-            if(!snapshot.fromBase64Encoding(tree[key].toString()))continue;
-            if(snapshot.getSize()!=oldCount*sizeof(float) && snapshot.getSize()!=(oldCount-1)*sizeof(float))continue;
+        const size_t oldCount=session.parameterCount()+1;
+        juce::MemoryBlock snapshot;
+        if(snapshot.fromBase64Encoding(tree["hsReference"].toString()) &&
+           (snapshot.getSize()==oldCount*sizeof(float) || snapshot.getSize()==(oldCount-1)*sizeof(float))){
             snapshot.removeSection(index*sizeof(float),sizeof(float));
-            tree.setProperty(key,snapshot.toBase64Encoding(),nullptr);
+            tree.setProperty("hsReference",snapshot.toBase64Encoding(),nullptr);
         }
         tree.removeChild(removed,nullptr);
         return tree;
@@ -162,7 +144,7 @@ class OnwardProcessor final:public juce::AudioProcessor, private juce::Timer {
         const bool introduceFreeze=resumeSession && int(tree.getProperty("hsActive",-1))<0;
         if(oldLayout){
             juce::MemoryBlock clean;
-            const size_t oldCount=size_t(getParameters().size())-3-extra.size();
+            const size_t oldCount=session.parameterCount()-3-extra.size();
             if(clean.fromBase64Encoding(tree["hsReference"].toString()) && clean.getSize()==oldCount*sizeof(float)){
                 const float extra[]{0.f,state.getParameter("freezeDb")->getDefaultValue()};
                 clean.append(extra,sizeof(extra));tree.setProperty("hsReference",clean.toBase64Encoding(),nullptr);
@@ -171,7 +153,7 @@ class OnwardProcessor final:public juce::AudioProcessor, private juce::Timer {
         // Old snapshots ended at freezeDb. Append defaults in automation order
         // so an edited preset still compares with its original clean reference.
         juce::MemoryBlock reference;
-        const size_t previousCount=size_t(getParameters().size())-1-extra.size();
+        const size_t previousCount=session.parameterCount()-1-extra.size();
         if(reference.fromBase64Encoding(tree["hsReference"].toString()) && reference.getSize()==previousCount*sizeof(float)){
             const size_t offset=size_t(state.getParameter("balance")->getParameterIndex())*sizeof(float);
             float oldBalance;reference.copyTo(&oldBalance,int(offset),sizeof(float));
@@ -183,7 +165,7 @@ class OnwardProcessor final:public juce::AudioProcessor, private juce::Timer {
         }
         // 0.2.40 stored every earlier parameter in the same order and had only input 1 for MISO.
         if(reference.fromBase64Encoding(tree["hsReference"].toString()) &&
-           reference.getSize()==(size_t(getParameters().size())-1)*sizeof(float)){
+           reference.getSize()==(session.parameterCount()-1)*sizeof(float)){
             const float inputOne=0.f;
             reference.append(&inputOne,sizeof(inputOne));
             tree.setProperty("hsReference",reference.toBase64Encoding(),nullptr);
@@ -203,7 +185,7 @@ class OnwardProcessor final:public juce::AudioProcessor, private juce::Timer {
             // its modified-preset indicator. Migrate the same slot there.
             auto* size=state.getParameter("timeMs");
             juce::MemoryBlock reference;
-            const size_t bytes=size_t(getParameters().size())*sizeof(float);
+            const size_t bytes=session.parameterCount()*sizeof(float);
             if(reference.fromBase64Encoding(tree["hsReference"].toString()) && reference.getSize()==bytes){
                 const auto offset=size_t(size->getParameterIndex())*sizeof(float);
                 float before=0;
@@ -233,7 +215,6 @@ class OnwardProcessor final:public juce::AudioProcessor, private juce::Timer {
             auto command=programCommands[size_t(i)];
             if(!command.save){recallProgram(command.number);return;}
             const auto name=getProgramName(command.number);
-            if(session.info().pc<0)snapshotLive();
             if(onward::storeProgram(command.number,*this,name,onward::SlotWrite::selectedSlot))
                 remember(command.number,name);
         });
@@ -272,8 +253,8 @@ class OnwardProcessor final:public juce::AudioProcessor, private juce::Timer {
 public:
     std::atomic<bool> altRequested{false};
     void tapTempo(){panelTap=true;}
-    void rememberSaved(int n,const juce::String& name){if(session.info().pc<0)snapshotLive();remember(n,name);}
-    std::atomic<bool> panelHeld{false}, grabRequested{false}, freezeHeld{false}, freezeGrab{false};
+    void rememberSaved(int n,const juce::String& name){remember(n,name);}
+    std::atomic<bool> grabRequested{false}, freezeGrab{false};
     std::atomic<float>* manual=nullptr;
     bool auditionInputsApplied=false; // Message thread only.
     std::atomic<bool> outputMuted{false}; // Monitor control, independent of stored sounds.
@@ -282,6 +263,14 @@ public:
     std::atomic<bool> receivedSongPhase{false};
     APVTS state{*this,nullptr,"OnwardGlitch",makeLayout(wrapperType!=wrapperType_Standalone)};
     PresetSession session;
+    // HOLD commands control the current audio buffer. Preset files contain tone parameters only.
+    juce::AudioParameterBool& addHoldParameter(const char* id,const char* name){
+        auto* parameter=new juce::AudioParameterBool(juce::ParameterID(id,2),name,false);
+        addParameter(parameter);
+        return *parameter;
+    }
+    juce::AudioParameterBool& panelHeld=addHoldParameter("glitchHold","Glitch HOLD");
+    juce::AudioParameterBool& freezeHeld=addHoldParameter("freezeHold","Freeze HOLD");
     std::atomic<int> channel{0};
     OnwardProcessor():AudioProcessor(BusesProperties().withInput("Input",juce::AudioChannelSet::stereo(),true).withOutput("Output",juce::AudioChannelSet::stereo(),true)){
         for(size_t i=0;i<count;++i)values[i]=state.getRawParameterValue(spec[i].id);
@@ -292,12 +281,12 @@ public:
         misoRight=state.getRawParameterValue("misoRight");
         inputDb=state.getRawParameterValue("inputDb");miso=state.getRawParameterValue("miso");
         clickOn=state.getRawParameterValue("click");clickDb=state.getRawParameterValue("clickDb");
-        session.initialise(*this);channel=wrapperType==wrapperType_Standalone?onward::loadChannel():0;
+        session.initialise(state);channel=wrapperType==wrapperType_Standalone?onward::loadChannel():0;
         requested=0;timerCallback();startTimerHz(40);
     }
     ~OnwardProcessor() override{stopTimer();}
     void remember(int n,juce::String name){current=std::max(0,n);session.remember(n,name);updateHostDisplay(ChangeDetails().withProgramChanged(true).withNonParameterStateChanged(true));}
-    juce::String const getName() const override{return "Onward Glitch + Freeze";}
+    juce::String const getName() const override{return JucePlugin_Name;}
     bool acceptsMidi()const override{return true;}bool producesMidi()const override{return false;}bool isMidiEffect()const override{return false;}
     double getTailLengthSeconds()const override{return 120.;}
     int getNumPrograms()override{return 128;}int getCurrentProgram()override{return current.load();}
@@ -332,7 +321,7 @@ public:
     onward::freeze::Controls freezeControls(float bpm) const {
         const auto& p=effective;
         onward::freeze::Controls c;
-        c.enabled=p[3]>.5f; c.manual=manual->load()>.5f; c.held=freezeHeld.load();
+        c.enabled=p[3]>.5f; c.manual=manual->load()>.5f; c.held=freezeHeld.get();
         const bool shape=p[19]>=.5f, effects=p[20]>=.5f, errors=p[21]>=.5f;
         c.octave=effects ? (p[12]<=64 ? p[12]/128.f : .5f+(p[12]-64)/126.f) : .5f;
         c.error=errors ? p[16]/127.f : 0.f;
@@ -369,6 +358,8 @@ public:
         if(!core||b.getNumChannels()<2){b.clear();return;}
         using namespace onward::performance;
         for(size_t i=0;i<count;++i)physical[i]=values[i] ? values[i]->load() : spec[i].initial;
+        if(physical[2]<.5f && panelHeld.get())panelHeld=false;
+        if(physical[3]<.5f && freezeHeld.get())freezeHeld=false;
         for(size_t i=0;i<extra.size();++i)options[i]=extra[i]->load();
         auto updateKnobs=[&](double elapsed) {
             effective=physical;modulation.apply(effective,options,elapsed);
@@ -402,7 +393,7 @@ public:
             core->glitchControl(cc,value);
             if(rightCore)rightCore->glitchControl(cc,value);
         };
-        if(core->glitchHeld!=panelHeld.load())applyControl(105,panelHeld.load());
+        if(core->glitchHeld!=panelHeld.get())applyControl(105,panelHeld.get());
         if(core->manualGlitch!=(manual->load()>.5f))applyControl(78,int(manual->load()>.5f));
         if(grabRequested.exchange(false))applyControl(108,127);
         auto tap=[&](int64_t sample){
@@ -432,7 +423,7 @@ public:
                 const auto m=(*nextMidi).getMessage();
                 const bool accepted=channel.load()==0 || channel.load()==m.getChannel();
                 if(accepted && m.isProgramChange()){
-                    const int n=m.getProgramChangeNumber();postProgram(n==0?128:n,false);
+                    const int n=m.getProgramChangeNumber();postProgram(n,false);
                 }
                 if(accepted && m.isController()) {
                     const int number=m.getControllerNumber(), value=m.getControllerValue();
@@ -448,9 +439,9 @@ public:
                     }
                     updateKnobs(0.);clocksPerSlice=core->clocksPerSlice();
                     applyControl(number,value);
-                    if(number==105)panelHeld.store(value>0);
+                    if(number==105)panelHeld=value>0 && physical[2]>.5f;
                     if(number==78)state.getParameter("manual")->setValueNotifyingHost(value>0?1.f:0.f);
-                    if(number==106)freezeHeld.store(value>0);
+                    if(number==106)freezeHeld=value>0 && physical[3]>.5f;
                     if(number==109 && values[3]->load()>.5f)freezeCore->grab=true;
                     if(number==102 && !value)freezeHeld=false;
                     if(number==103 && !value){panelHeld=false;applyControl(105,0);}
@@ -496,7 +487,7 @@ public:
             core->releasingGlitch=trailingG;
             core->params[2]=trailingG ? 1.f : effective[2];
             core->companionFreezeOn=effective[3]>.5f;
-            const bool glock=panelHeld.load() || trailingG;
+            const bool glock=panelHeld.get() || trailingG;
             if(core->glitchHeld!=glock)applyControl(105,glock);
             const float routedRight=freezeRight+fromLeft*(freezeLeft-freezeRight);
             const float routedLeft=fromRight==1.f ? freezeRight : freezeLeft+fromRight*(freezeRight-freezeLeft);
@@ -543,9 +534,6 @@ public:
         t.setProperty("physicalBalance",physicalValue,nullptr);
         balance.setProperty("value",std::max(0.f,2.f*physicalValue-100.f),nullptr);
         t.setProperty("freeSizeMap",1,nullptr);session.serialize(t);
-        const juce::ScopedLock guard(liveLock);
-        if(session.info().pc>=0 && !livePanel.isEmpty())t.setProperty("panelLiveValues",livePanel.toBase64Encoding(),nullptr);
-        else t.removeProperty("panelLiveValues",nullptr);
         if(wrapperType!=wrapperType_Standalone)t.setProperty("inputChannel",channel.load(),nullptr);
         if(auto x=t.createXml())copyXmlToBinary(*x,b);
     }
@@ -553,15 +541,6 @@ public:
         auto x=getXmlFromBinary(data,bytes);if(!x||!x->hasTagName("OnwardGlitch"))return;
         requested=-1;if(wrapperType!=wrapperType_Standalone)channel=std::clamp(x->getIntAttribute("inputChannel",0),0,16);
         auto tree=readParameters(*x);
-        {
-            const juce::ScopedLock guard(liveLock);
-            livePanel.reset();livePanel.fromBase64Encoding(tree["panelLiveValues"].toString());
-            if(livePanel.getSize()==(size_t(getParameters().size())-1)*sizeof(float)){
-                const float inputOne=0.f;
-                livePanel.append(&inputOne,sizeof(inputOne));
-            }
-        }
-        tree.removeProperty("panelLiveValues",nullptr);
         restoreParameters(tree,true);int n=std::clamp(x->getIntAttribute("hsActive",-1),-1,127);
         current=std::max(0,n);session.remember(n,x->getStringAttribute("hsName"),tree["hsReference"].toString());
     }

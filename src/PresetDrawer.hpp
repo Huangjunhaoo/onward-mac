@@ -139,6 +139,7 @@ class PresetDrawer final : public juce::Component {
             });
     }
 public:
+    static constexpr int preferredHeight=340;
     PresetDrawer(juce::AudioProcessor& p,PresetSession& library,juce::ComboBox& channel,
                  std::function<void(int,juce::String)> onSave)
         : processor(p),session(library),saved(std::move(onSave)),midiChannel(channel) {
@@ -193,8 +194,10 @@ public:
         g.fillAll(onwardPalette::warm);g.setColour(onwardPalette::charcoal.withAlpha(.6f));g.drawVerticalLine(0,0,float(getHeight()));
     }
     void resized() override {
-        auto area=getLocalBounds().reduced(14,10);
-        auto heading=area.removeFromTop(26);
+        const bool compact=getHeight()<preferredHeight;
+        const int fieldHeight=compact ? 23 : 26;
+        auto area=getLocalBounds().reduced(14,compact ? 5 : 10);
+        auto heading=area.removeFromTop(fieldHeight);
         midiChannel.setBounds(heading.removeFromRight(76).reduced(0,1));
         channelLabel.setBounds(heading.removeFromRight(56));
         title.setBounds(heading.removeFromLeft(82));notice.setBounds(heading);
@@ -202,9 +205,9 @@ public:
         auto nav=area.removeFromTop(23);
         previous.setBounds(nav.removeFromLeft(31));next.setBounds(nav.removeFromRight(31));pageLabel.setBounds(nav);
         area.removeFromTop(4);
-        saveSelected.setBounds(area.removeFromBottom(26));area.removeFromBottom(4);
-        name.setBounds(area.removeFromBottom(26));area.removeFromBottom(6);
-        load.setBounds(area.removeFromBottom(26));area.removeFromBottom(4);
+        saveSelected.setBounds(area.removeFromBottom(fieldHeight));area.removeFromBottom(4);
+        name.setBounds(area.removeFromBottom(fieldHeight));area.removeFromBottom(6);
+        load.setBounds(area.removeFromBottom(fieldHeight));area.removeFromBottom(4);
         for(size_t i=0;i<rows.size();++i)
             rows[i].setBounds(area.removeFromTop(area.getHeight()/int(rows.size()-i)).reduced(0,1));
     }

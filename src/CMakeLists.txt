@@ -1,18 +1,18 @@
 cmake_minimum_required(VERSION 3.22)
-project(OnwardMac VERSION 0.2.49 LANGUAGES C CXX)
+project(OnwardMac VERSION 0.2.53 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 add_subdirectory("${JUCE_DIR}" juce)
 option(ONWARD_BUILD_AU "Build the dual-engine Audio Unit" OFF)
 if(ONWARD_BUILD_AU)
-    set(format_args FORMATS AU PRODUCT_NAME "Onward Glitch + Freeze"
+    set(format_args FORMATS AU
         BUNDLE_ID "local.chickenchukka.onward.dual.au" PLUGIN_CODE OwD2
         AU_EXPORT_PREFIX OnwardDualAU AU_MAIN_TYPE kAudioUnitType_MusicEffect)
 else()
-    set(format_args FORMATS Standalone PRODUCT_NAME "Onward Glitch Blend 0.2.49"
-        BUNDLE_ID "local.chickenchukka.onward.glitch.audition.blend49" PLUGIN_CODE OwG1
+    set(format_args FORMATS Standalone
+        BUNDLE_ID "local.chickenchukka.onward.glitch.audition.blend50" PLUGIN_CODE OwG1
         MICROPHONE_PERMISSION_ENABLED TRUE MICROPHONE_PERMISSION_TEXT "Use the selected audio input to play Onward.")
 endif()
-juce_add_plugin(Onward COMPANY_NAME "Chicken Chukka" BUILD_VERSION "0.2.49"
+juce_add_plugin(Onward PRODUCT_NAME "Onward" COMPANY_NAME "Chicken Chukka" BUILD_VERSION "0.2.53"
     ${format_args} PLUGIN_MANUFACTURER_CODE ChCk IS_SYNTH FALSE IS_MIDI_EFFECT FALSE
     NEEDS_MIDI_INPUT TRUE NEEDS_MIDI_OUTPUT FALSE COPY_PLUGIN_AFTER_BUILD FALSE)
 target_sources(Onward PRIVATE Processor.cpp)

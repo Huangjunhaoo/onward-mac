@@ -15,10 +15,11 @@ class PresetSession {
         return values;
     }
 public:
-    void initialise(juce::AudioProcessor& p) {
-        for(auto* param:p.getParameters()) {
+    size_t parameterCount() const { return tracked.size(); }
+    void initialise(juce::AudioProcessorValueTreeState& state) {
+        for(auto* param:state.processor.getParameters()) {
             auto* ranged=dynamic_cast<juce::RangedAudioParameter*>(param);
-            if(!ranged)continue;
+            if(!ranged || state.getParameter(ranged->paramID)==nullptr)continue;
             tracked.push_back(param);
         }
     }
