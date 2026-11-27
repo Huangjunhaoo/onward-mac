@@ -59,7 +59,21 @@ int main(int argc,char** argv){
             && where(presets).getRight()<where(mute).getX() && where(mute).getX()-where(presets).getRight()<=12 && where(sw).getY()==where(mute).getY(),"Chips, Routing, Presets immediately before Mute");
     require(!sw->getToggleState() && !presets->getToggleState() && !rs->getToggleState() && !visible(library)
             && !visible(findCell("miso")) && !visible(findCell("setup")) && !visible(findCell("routing")),"compact on first open");
-    toggle(*sw);toggle(*rs);toggle(*presets);
+    const int playingHeight=editor->getHeight();
+    toggle(*presets);
+    require(editor->getHeight()==playingHeight,"opening only presets keeps the playing panel height");
+    auto* drawer=findCell("presetContents");
+    int presetRows=0;
+    for(auto* c:drawer->getChildren()){
+        require(drawer->getLocalBounds().contains(c->getBounds()),"compact preset control is fully visible");
+        if(auto* row=dynamic_cast<PresetRow*>(c)){
+            require(row->getHeight()>=17,"compact preset row fits name and slot number");
+            ++presetRows;
+        }
+    }
+    require(presetRows==8,"eight compact preset slots");
+    snapshot(imageFile.getSiblingFile("presets-only.png"));
+    toggle(*sw);toggle(*rs);
     auto* contents=findCell("presetContents");
     auto* ch=findCell("midiChannel");
     require(visible(ch) && contents->isParentOf(ch),"MIDI CH inside preset drawer");
@@ -117,6 +131,12 @@ int main(int argc,char** argv){
             1,0,0,0,0,&b,&b,t,pt,t,1,false);
         if(down)b.mouseDown(event);else b.mouseUp(event);
     };
+    struct Gestures : juce::AudioProcessorParameter::Listener {
+        int starts=0,ends=0,moves=0;
+        void parameterValueChanged(int,float)override{++moves;}
+        void parameterGestureChanged(int,bool began)override{if(began)++starts;else ++ends;}
+    } observedG,observedF;
+    p->panelHeld.addListener(&observedG);p->freezeHeld.addListener(&observedF);
     cc(73,1);press(*gh,true);press(*gh,false);
     require(gh->getToggleState() && p->panelHeld && !p->freezeHeld,"Glitch HOLD latched alone");
     press(*fh,true);press(*fh,false);
@@ -125,10 +145,13 @@ int main(int argc,char** argv){
     cc(102,0);refresh();require(!fh->isEnabled() && !fh->getToggleState() && !p->freezeHeld,"bypass releases Freeze HOLD");
     cc(102,1);cc(73,0);refresh();
     for(auto* b:{gh,fh}){
-        press(*b,true);require(b->getToggleState() && (b==gh?p->panelHeld.load():p->freezeHeld.load()),"instant momentary hold");
+        press(*b,true);require(b->getToggleState() && (b==gh?p->panelHeld.get():p->freezeHeld.get()),"instant momentary hold");
         press(*b,false);require(!b->getToggleState() && !p->panelHeld && !p->freezeHeld,"momentary release");
     }
     cc(73,1);
+    require(observedG.starts>=2 && observedG.starts==observedG.ends && observedG.moves>=2 &&
+            observedF.starts>=2 && observedF.starts==observedF.ends && observedF.moves>=2,"both HOLD controls notify host gestures for Configure");
+    p->panelHeld.removeListener(&observedG);p->freezeHeld.removeListener(&observedF);
     auto* size=findCell("timeMs");
     auto* mix=findCell("wet");
     auto* octave=findCell("octave");
@@ -212,7 +235,7 @@ int main(int argc,char** argv){
     for(int mask:{0,1,3,2,6,7,5,4,0}){
         setDrawers(mask);
         const int w=mask&3 ? 1152 : 692;
-        const int h=std::max((mask&4)?616:314,((mask&1)?276:0)+((mask&2)?340:0));
+        const int h=(mask&4) || (mask&3)==3 ? 616 : 314;
         require(editor->getWidth()==juce::roundToInt(.75*w) && editor->getHeight()==juce::roundToInt(.75*h),"window reclaims actual space, zoom retained");
         for(auto [c,rect]:fixed)require(visible(c) && where(c)==rect,"fixed toolbar and playing controls");
         require(visible(mono)==bool(mask&1) && visible(speed)==bool(mask&1),"chips open independently");
@@ -277,7 +300,12 @@ int main(int argc,char** argv){
     pc(31,1);require(raw("error")==31,"wrong channel PC");
     pc(31,2);require(raw("error")==96 && p->getCurrentProgram()==31,"PC31");
     pc(111,2);require(raw("error")==96 && p->getCurrentProgram()==31,"empty slot retains active sound");
-    pc(0,2);require(raw("error")==83 && p->session.info().pc==-1,"PC0 restores live panel");
+    pc(0,2);require(raw("error")==96 && p->session.info().pc==31,"empty PC0 keeps current slot");
+    cc(17,23);require(onward::storeProgram(0,*p,"Zero",true),"save slot zero");
+    cc(17,83);pc(0,2);require(raw("error")==23 && p->session.info().pc==0,"PC0 recalls slot zero");
+    require(onward::storeProgram(127,*p,"Last",true),"save slot 127");
+    pc(127,2);require(p->getCurrentProgram()==127 && p->session.info().name=="Last","PC127");
+    cc(17,88);pc(0,2);require(raw("error")==23,"return from 127 to slot zero");
     cc(17,72);cc(111,21);refresh();require(onward::readSlot(21)!=nullptr,"local CC111 saves slot");
     cc(17,30);pc(21,2);require(raw("error")==72,"recall locally saved slot");
     pc(31,2);
@@ -326,14 +354,26 @@ int main(int argc,char** argv){
     auto* gone=old->createNewChildElement("PARAM");gone->setAttribute("id","polarity");gone->setAttribute("value",1);
     const auto offset=size_t(p->state.getParameter("rampSpeed")->getParameterIndex())*sizeof(float);
     const float removed=1.f;
-    for(const auto* key:{"hsReference","panelLiveValues"}){
-        juce::MemoryBlock bytes;require(bytes.fromBase64Encoding(old->getStringAttribute(key)),"legacy snapshot available");
-        bytes.insert(&removed,sizeof(float),offset);
-        old->setAttribute(key,bytes.toBase64Encoding());
-    }
+    juce::MemoryBlock bytes;require(bytes.fromBase64Encoding(old->getStringAttribute("hsReference")),"legacy snapshot available");
+    bytes.insert(&removed,sizeof(float),offset);
+    old->setAttribute("hsReference",bytes.toBase64Encoding());
+    old->setAttribute("panelLiveValues",bytes.toBase64Encoding());
     juce::MemoryBlock encoded;p->copyXmlToBinary(*old,encoded);
     p->setStateInformation(encoded.getData(),int(encoded.getSize()));
     juce::MemoryBlock updated;p->getStateInformation(updated);
     require(updated==saved,"old expression slot removed from reference and live snapshots without shifting settings");
+    auto restored=juce::AudioProcessor::getXmlFromBinary(updated.getData(),int(updated.getSize()));
+    require(restored && !restored->hasAttribute("panelLiveValues"),"obsolete panel return state omitted");
+    editor.reset();
+    for(int number=0;number<128;++number){
+        cc(17,number);
+        require(onward::storeProgram(number,*p,juce::String(number),onward::SlotWrite::selectedSlot),"write isolated test slot");
+    }
+    for(int number=127;number>=0;--number){
+        block(juce::MidiMessage::programChange(2,number));
+        juce::Timer::callPendingTimersSynchronously();
+        if(p->getCurrentProgram()!=number)refresh();
+        require(p->session.info().pc==number && raw("error")==number,"each PC addresses the matching slot without editor");
+    }
     std::cout<<"PASS toolbar, all disclosure modes, preset fill and pagination, MIDI CH, Sensitivity tooltip, one MISO switch with both inputs, Ramp, migrated 0.2.48 snapshots, all 11 guide sounds at PC008-018, save and recall\n";
 }
