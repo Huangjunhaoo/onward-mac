@@ -9,6 +9,8 @@ if(ONWARD_BUILD_AU)
         AU_EXPORT_PREFIX OnwardDualAU AU_MAIN_TYPE kAudioUnitType_MusicEffect)
 else()
     set(format_args FORMATS Standalone
+        ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/assets/OnwardIcon.png"
+        ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/assets/OnwardIcon.png"
         BUNDLE_ID "local.chickenchukka.onward.glitch.audition.blend50" PLUGIN_CODE OwG1
         MICROPHONE_PERMISSION_ENABLED TRUE MICROPHONE_PERMISSION_TEXT "Use the selected audio input to play Onward.")
 endif()
