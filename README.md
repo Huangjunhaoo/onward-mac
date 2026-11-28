@@ -2,9 +2,15 @@
 
 Onward 是一款受 Chase Bliss Onward 启发的独立 macOS 音频效果器。Glitch 把拨弦重新切成节奏重复，Freeze 把抓到的声音延展为 Pad。两边可以单独开，也可以同时演奏。
 
-[下载 0.2.53 · Standalone 和 Audio Unit](https://github.com/Huangjunhaoo/onward-mac/releases/tag/v0.2.53)
+[下载 0.2.53 · 图标更新版 · Standalone 和 Audio Unit](https://github.com/Huangjunhaoo/onward-mac/releases/tag/v0.2.53-icon.1)
 
-[中文说明书（PDF）](https://github.com/Huangjunhaoo/onward-mac/releases/download/v0.2.53/Onward-0.2.53-Manual-zh-CN.pdf) 包含安装教程、完整 CC 表、PC 槽位和 Ableton Live 的 MIDI 映射步骤。
+[中文说明书（PDF）](https://github.com/Huangjunhaoo/onward-mac/releases/download/v0.2.53-icon.1/Onward-0.2.53-Manual-zh-CN.pdf) 包含安装教程、完整 CC 表、PC 槽位和 Ableton Live 的 MIDI 映射步骤。
+
+![Onward App 图标](docs/app-icon.png)
+
+[完整分享包：Standalone、AU、中文说明书](https://github.com/Huangjunhaoo/onward-mac/releases/download/v0.2.53-icon.1/Onward-0.2.53-Share-20261128-macOS-arm64.zip)
+
+2026-11-28 更新 Standalone 图标：使用原机字标和网格图形，放大居中的 ONWARD，不带下方 CBA 标记。软件版本保持 0.2.53，音频功能不变。
 
 ## 安装与演奏
 
