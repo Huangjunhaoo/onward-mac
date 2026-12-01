@@ -1,3 +1,16 @@
+# onward-mac — 0.2.54
+
+当前分享版：**0.2.54**（2026-12-02）。[下载 Mac 分享包](https://github.com/Huangjunhaoo/onward-mac/releases/download/v0.2.54/Onward-0.2.54-Mac.zip) · [发布页与 SHA-256 校验](https://github.com/Huangjunhaoo/onward-mac/releases/tag/v0.2.54)
+
+修复不支持的长 SysEx 消息在音频回调中发生内存分配的问题。短 MIDI CC/PC、时钟及声音算法保持兼容。
+
+先退出音频宿主，再运行 ZIP 内的 `Install.command`。安装器备份旧程序，只替换软件，不复制或覆盖现有用户预设、槽位或设置。包内工厂预设仅供手动参考。
+
+本次完整项目源码、构建说明和第三方授权在分享 ZIP 的 **Source** 目录；GitHub 标签自动生成的 Source code 压缩包不是本次修复源码。AU 已在本机安装并通过 auval、签名及二进制核验；51 个已有预设/设置文件核对无变化。未完成所有 DAW、多小时真实演奏验收。
+
+<details>
+<summary>历史项目说明（其中的版本及下载链接可能已过期）</summary>
+
 # Onward for macOS
 
 Onward 是一款受 Chase Bliss Onward 启发的独立 macOS 音频效果器。Glitch 把拨弦重新切成节奏重复，Freeze 把抓到的声音延展为 Pad。两边可以单独开，也可以同时演奏。
@@ -41,3 +54,6 @@ cmake --build build-au --config Release --target Onward_AU
 ```
 
 发布版通过了 Apple 的 AU 验证。Release 中的 SHA256SUMS.txt 可用于校验下载的压缩包。
+
+
+</details>
