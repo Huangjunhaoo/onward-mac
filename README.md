@@ -14,7 +14,20 @@ Glitch 把演奏片段切成循环，Freeze 把抓取的声音延展为持续音
 2. 退出 Onward 和音频宿主，完整解压分享包，双击 `Install.command`。安装器会备份原程序，保留预设和设置。程序采用本地签名，未经 Apple 公证。
 3. 独立版在右上角 I/O 中选择声卡和通道。AU 由宿主管理音频设备，重新打开宿主后搜索 Onward。
 
-手动安装、回退和预设管理见包内《安装与分享说明》。本版源码和构建说明在分享包的 `Source/` 与 `Source/BUILD.md` 中。仓库的 `src/` 及 GitHub 自动生成的源码包保留历史版本。
+手动安装、回退和预设管理见包内《安装与分享说明》。
+
+## 源码与构建
+
+| 工程 | 入口 | 源码 |
+| --- | --- | --- |
+| Standalone 0.4.613 | [CMake](Source/Standalone/CMakeLists.txt) | [声音引擎](Source/Standalone/include/) · [面板与控制](Source/Standalone/panel/) |
+| Audio Unit 0.4.614 | [CMake](Source/AU/CMakeLists.txt) | [声音引擎](Source/AU/include/) · [面板与宿主适配](Source/AU/panel/) |
+
+从 main 分支打开 [Source/BUILD.md](Source/BUILD.md)，按说明准备 JUCE 8.0.6、CMake 3.22 或更高版本及支持 C++20 的 Apple Clang。两种格式使用独立构建目录。在仓库根目录运行 `cd Source` 后即可执行构建命令。
+
+[源码校验清单](Source/source-sha256.json) 沿用 v0.4.614 分享包的 SHA-256，路径相对于 `Source/`。该发布标签早于此次源码同步。需要本版源码时，请使用 main 分支或发布附件中带有程序版本号的 Mac ZIP。
+
+原 `src/` 下的 0.2.53 实现及 `validation/` 下的测试保留供历史对照。使用 `cmake -S src` 配置新构建时会选择上表中的独立版工程，添加 `-DONWARD_BUILD_AU=ON` 可选择 AU。
 
 <details>
 <summary>历史项目说明（其中的版本及下载链接可能已过期）</summary>
