@@ -25,7 +25,7 @@ Glitch 把演奏片段切成循环，Freeze 把抓取的声音延展为持续音
 
 从 main 分支打开 [Source/BUILD.md](Source/BUILD.md)，按说明准备 JUCE 8.0.6、CMake 3.22 或更高版本及支持 C++20 的 Apple Clang。两种格式使用独立构建目录。在仓库根目录运行 `cd Source` 后即可执行构建命令。
 
-[源码校验清单](Source/source-sha256.json) 沿用 v0.4.614 分享包的 SHA-256，路径相对于 `Source/`。该发布标签早于此次源码同步。需要本版源码时，请使用 main 分支或发布附件中带有程序版本号的 Mac ZIP。
+[源码校验清单](Source/source-sha256.json) 沿用 v0.4.614 分享包的 SHA-256，路径相对于 `Source/`。从 [v0.4.614 发布页](https://github.com/Huangjunhaoo/onward-mac/releases/tag/v0.4.614) 下载 Source code（zip 或 tar.gz），解压后打开 `Source/` 即可查看两个工程。
 
 原 `src/` 下的 0.2.53 实现及 `validation/` 下的测试保留供历史对照。使用 `cmake -S src` 配置新构建时会选择上表中的独立版工程，添加 `-DONWARD_BUILD_AU=ON` 可选择 AU。
 
