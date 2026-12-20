@@ -1,12 +1,20 @@
-# onward-mac — 0.2.54
+# Onward for Mac
 
-当前分享版：**0.2.54**（2026-12-02）。[下载 Mac 分享包](https://github.com/Huangjunhaoo/onward-mac/releases/download/v0.2.54/Onward-0.2.54-Mac.zip) · [发布页与 SHA-256 校验](https://github.com/Huangjunhaoo/onward-mac/releases/tag/v0.2.54)
+**Standalone 0.4.613 · Audio Unit 0.4.614**
 
-修复不支持的长 SysEx 消息在音频回调中发生内存分配的问题。短 MIDI CC/PC、时钟及声音算法保持兼容。
+[下载 Mac 分享包](https://github.com/Huangjunhaoo/onward-mac/releases/download/v0.4.614/Onward-Standalone-0.4.613-AU-0.4.614-Mac.zip) · [SHA-256 校验文件](https://github.com/Huangjunhaoo/onward-mac/releases/download/v0.4.614/Onward-Standalone-0.4.613-AU-0.4.614-Mac.zip.sha256) · [发布说明](https://github.com/Huangjunhaoo/onward-mac/releases/tag/v0.4.614) · [旧版 0.2.54](https://github.com/Huangjunhaoo/onward-mac/releases/tag/v0.2.54)
 
-先退出音频宿主，再运行 ZIP 内的 `Install.command`。安装器备份旧程序，只替换软件，不复制或覆盖现有用户预设、槽位或设置。包内工厂预设仅供手动参考。
+Glitch 把演奏片段切成循环，Freeze 把抓取的声音延展为持续音。两路可以独立使用，也可以同时开启。新版将主参数、隐藏参数和路由放在同一页，独立版与 AU 共用声音引擎。
 
-本次完整项目源码、构建说明和第三方授权在分享 ZIP 的 **Source** 目录；GitHub 标签自动生成的 Source code 压缩包不是本次修复源码。AU 已在本机安装并通过 auval、签名及二进制核验；51 个已有预设/设置文件核对无变化。未完成所有 DAW、多小时真实演奏验收。
+## 安装
+
+适用于 Apple Silicon Mac，需 macOS 15.6 或更高版本。支持 44.1、48 和 96 kHz。
+
+1. 如果从 0.2.54 升级，建议先备份工程。AU 保留原插件身份和自动化编号，新声音引擎可能改变旧工程的听感。
+2. 退出 Onward 和音频宿主，完整解压分享包，双击 `Install.command`。安装器会备份原程序，保留预设和设置。程序采用本地签名，未经 Apple 公证。
+3. 独立版在右上角 I/O 中选择声卡和通道。AU 由宿主管理音频设备，重新打开宿主后搜索 Onward。
+
+手动安装、回退和预设管理见包内《安装与分享说明》。本版源码和构建说明在分享包的 `Source/` 与 `Source/BUILD.md` 中。仓库的 `src/` 及 GitHub 自动生成的源码包保留历史版本。
 
 <details>
 <summary>历史项目说明（其中的版本及下载链接可能已过期）</summary>
