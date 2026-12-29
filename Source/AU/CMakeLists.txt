@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(OnwardStudy VERSION 0.4.614 LANGUAGES C CXX)
+project(OnwardStudy VERSION 0.7.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 add_subdirectory("${JUCE_DIR}" juce EXCLUDE_FROM_ALL)
