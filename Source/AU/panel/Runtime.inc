@@ -42,6 +42,8 @@
     std::atomic<bool> panelTap{false};
     std::atomic<unsigned> restoredPanel{0};
     std::atomic<bool> prepared{false};
+    std::atomic<bool> resetPending{false};
+    static_assert(std::atomic<bool>::is_always_lock_free);
     // The panel edits the next frame. Keep last-rendered sample telemetry
     // independent of control-only callbacks and paused panel editing.
     std::atomic<float> panelReceiver{0.f};
@@ -475,7 +477,7 @@ public:
     void changeProgramName(int,const juce::String&)override{}
     bool isBusesLayoutSupported(const BusesLayout& l)const override{return (l.getMainInputChannelSet()==juce::AudioChannelSet::mono()||l.getMainInputChannelSet()==juce::AudioChannelSet::stereo())&&l.getMainOutputChannelSet()==juce::AudioChannelSet::stereo();}
     void prepareToPlay(double rate,int)override{
-        prepared=false;panelReceiver=0.f;instrument.reset();fault=true;
+        prepared=false;resetPending=false;panelReceiver=0.f;instrument.reset();fault=true;
         onward::AudioRoundingScope rounding;
         if(!rounding.nearest())return;
         if(rate!=44100&&rate!=48000&&rate!=96000)return;
@@ -488,7 +490,21 @@ public:
         setLatencySamples(instrument->latency());prepared=true;
     }
     void releaseResources()override{clearTimed();prepared=false;panelReceiver=0.f;instrument.reset();}
+    void reset() noexcept override {
+        // A host can request reset outside the audio callback. The consumer
+        // alone touches live DSP memory, before the very next rendered sample.
+        grabRequested=false;freezeGrab=false;panelTap=false;
+        resetPending.store(true,std::memory_order_release);
+    }
     void processBlock(juce::AudioBuffer<float>& b,juce::MidiBuffer& midi)override{
+        if(resetPending.exchange(false,std::memory_order_acquire)&&instrument){
+            instrument->reset();
+            clearTimed();queuedG=queuedF=0;
+            timeline={};click.reset(grabHz);clock.reset(grabHz);
+            lastTap=-1;frames=0;hostDriven=false;
+            panelReceiver=0.f;receivedClockBpm=hostClockBpm=0.f;receivedSongPhase=false;
+            fault=false;
+        }
         const bool empty=b.getNumSamples()==0;
         if(!instrument||fault.load()||(!empty&&b.getNumChannels()<2)){b.clear();midi.clear();return;}
         if(empty&&midi.isEmpty())return;
