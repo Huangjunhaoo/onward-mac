@@ -157,6 +157,23 @@ public:
     }
     StreamingAudioCore(const StreamingAudioCore&)=delete;StreamingAudioCore& operator=(const StreamingAudioCore&)=delete;
     StreamingAudioCore(StreamingAudioCore&&)=delete;StreamingAudioCore& operator=(StreamingAudioCore&&)=delete;
+    // Only the live, empty-plan stream uses this entry. Its observer supplies
+    // all controls. All storage and SRC coefficients stay in place.
+    void resetLive(const View& prepared) noexcept requires (tuned) {
+        static_assert(std::is_trivially_copy_assignable_v<View>);
+        s()=prepared;
+        incoming_.reset();outgoing_.reset();
+        for(unsigned j=0;j<ring_.size();++j)
+            ring_[j]=s().untracedGet(0x38000000u+j*4u);
+        pending_.fill(0.f);
+        // Empty queues by index. Scratch buffers are fully overwritten before use.
+        publisher_.reset();
+        targetRead_=targetCount_=submitted_=lastScheduled_=0;
+        pendingFrames_=nextWire_=read_=write_=queued_=0;
+        hostInput_=hostDrained_=hostProduced_=valid_=blocks_=steps_=inputFlush_=outputFlush_=0;
+        targetInternal_=targetHost_=0;
+        finishing_=finished_=failed_=false;
+    }
     // Same processing thread only. Snapshots are copied into fixed storage.
     bool tryQueueSnapshot(const ParameterSnapshot& snapshot,std::uint64_t firstBlock) noexcept {
         if(finished_||failed_||!plan_.wire.empty()||!finiteSnapshot(snapshot)||targetCount_==targets_.size()||submitted_>=std::numeric_limits<unsigned>::max())return false;

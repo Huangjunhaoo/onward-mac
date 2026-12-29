@@ -35,7 +35,11 @@ public:
     }
     GeneratedState()=default;
     GeneratedState(const GeneratedState&)=delete;
-    GeneratedState& operator=(const GeneratedState&)=delete;
+protected:
+    // A live instance may restore its own pristine, already prepared image.
+    // The backing arrays never move, so session references stay valid.
+    GeneratedState& operator=(const GeneratedState&) noexcept = default;
+public:
     std::span<std::uint8_t,storageBytes> payload() noexcept {return data_;}
     std::span<const std::uint8_t,storageBytes> payload() const noexcept {return data_;}
     static bool contains(std::uint32_t a,std::size_t n=1) noexcept {

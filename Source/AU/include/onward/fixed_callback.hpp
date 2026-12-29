@@ -57,6 +57,15 @@ public:
          core_(std::make_unique<Core>(rate,words,plan,observer,std::forward<Args>(args)...)){}
     FixedCallbackCore(const FixedCallbackCore&)=delete;FixedCallbackCore& operator=(const FixedCallbackCore&)=delete;
     FixedCallbackCore(FixedCallbackCore&&)=delete;FixedCallbackCore& operator=(FixedCallbackCore&&)=delete;
+    // The AU uses direct controls and never enables the SPSC delivery queue.
+    void resetLive(const View& prepared) noexcept {
+        assert(!queuedControls_);
+        core_->resetLive(prepared);
+        emitted_=startupZeros_=transferred_=0;
+        finished_=failed_=late_=false;
+        status_=FixedCallbackStatus::ok;
+        publishedBlocks_.store(0,std::memory_order_release);
+    }
     // One producer thread only. Accepted means queued, not already mapped.
     SnapshotPush submitSnapshot(const ParameterSnapshot& value,std::uint64_t firstBlock)noexcept{
         return queuedControls_?delivery_.tryPush(value,firstBlock):SnapshotPush::invalid;
