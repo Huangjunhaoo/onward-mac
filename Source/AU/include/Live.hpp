@@ -210,9 +210,26 @@ class Instrument {
  std::array<float,512>dry{};
  uint64_t hostFrame=0;
  bool first=true;
+ // Save the silent, settled state once at prepare time. An AU reset must
+ // never rerun the warm-up loop, build SRC tables or allocate an engine.
+ LiveState preparedState;
+ Producer preparedProducer;
+ void savePrepared() noexcept {
+  preparedState=state();
+  preparedProducer=producer;
+ }
  public:
- explicit Instrument(uint32_t hz):unit(hz,fresh_profile::initialWords,{},producer,false),wetReturn(hz),rate(hz),smooth(float(-std::expm1(-1./(.003*hz)))){producer.rate=hz;producer.latency=unit.latencyFrames();}
- Instrument(uint32_t hz,const Panel& p):producer(p),unit(hz,fresh_profile::initialWords,{},producer,false),wetReturn(hz),rate(hz),smooth(float(-std::expm1(-1./(.003*hz)))){producer.rate=hz;producer.latency=unit.latencyFrames();}
+ explicit Instrument(uint32_t hz):unit(hz,fresh_profile::initialWords,{},producer,false),wetReturn(hz),rate(hz),smooth(float(-std::expm1(-1./(.003*hz)))){producer.rate=hz;producer.latency=unit.latencyFrames();savePrepared();}
+ Instrument(uint32_t hz,const Panel& p):producer(p),unit(hz,fresh_profile::initialWords,{},producer,false),wetReturn(hz),rate(hz),smooth(float(-std::expm1(-1./(.003*hz)))){producer.rate=hz;producer.latency=unit.latencyFrames();savePrepared();}
+ void reset() noexcept {
+  unit.resetLive(preparedState);
+  producer=preparedProducer;
+  localClock={};wetReturn.reset();dryMix={};
+  monoL=monoR=feedLeft=0;
+  dryGain=monitor=trim=inGain=1;
+  x.fill(0);wet.fill(0);dry.fill(0);
+  hostFrame=0;first=true;
+ }
  unsigned soundPreparationBlocks()const noexcept{return producer.soundBlocks;}
  void set(const Panel& p) noexcept {producer.current=p;producer.changed=true;}
  int latency()const noexcept{return unit.latencyFrames();}

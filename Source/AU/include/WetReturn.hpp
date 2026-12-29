@@ -27,6 +27,7 @@ public:
         b0=std::pow(10.0,attenuationDb/20.0)*(1.0-a1)/(1.0+zero);
         b1=b0*zero;
     }
+    void reset() noexcept {history[0]=history[1]=0.;}
     float process(int ear,float in) noexcept {
         double y=b0*in+history[ear];
         double next=b1*in+a1*y;
